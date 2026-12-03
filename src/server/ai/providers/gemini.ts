@@ -2,12 +2,13 @@ import { GoogleGenerativeAI } from "@google/generative-ai";
 
 import type { AiProvider, ScheduleDraftInput, ScheduleDraftOutput } from "@/server/ai/contracts";
 import { buildScheduleGenerationPrompt, getScheduleGenerationSystemPrompt, parseScheduleGenerationResponse } from "@/server/ai/schedule-generation";
+import type { ReasoningEffort } from "@/server/ai/reasoning";
 
 export class GeminiProvider implements AiProvider {
   readonly name = "gemini" as const;
   private readonly client: GoogleGenerativeAI;
 
-  constructor(apiKey: string, private readonly model: string) {
+  constructor(apiKey: string, private readonly model: string, private readonly reasoningEffort: ReasoningEffort = "default") {
     this.client = new GoogleGenerativeAI(apiKey);
   }
 
@@ -17,6 +18,7 @@ export class GeminiProvider implements AiProvider {
       systemInstruction: getScheduleGenerationSystemPrompt(),
       generationConfig: {
         responseMimeType: "application/json",
+        ...(this.reasoningEffort === "default" ? {} : { thinkingConfig: { thinkingLevel: this.reasoningEffort.toUpperCase() } }),
       },
     });
 

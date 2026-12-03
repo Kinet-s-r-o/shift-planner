@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 
 import type { AiProvider, ScheduleDraftInput, ScheduleDraftOutput } from "@/server/ai/contracts";
 import { buildScheduleGenerationPrompt, getScheduleGenerationSystemPrompt, parseScheduleGenerationResponse } from "@/server/ai/schedule-generation";
+import type { ReasoningEffort } from "@/server/ai/reasoning";
 
 export class AnthropicScheduleResponseError extends Error {
   constructor(readonly reason: "empty" | "max_tokens") {
@@ -14,7 +15,7 @@ export class AnthropicProvider implements AiProvider {
   readonly name = "anthropic" as const;
   private readonly client: Anthropic;
 
-  constructor(apiKey: string, private readonly model: string) {
+  constructor(apiKey: string, private readonly model: string, private readonly reasoningEffort: ReasoningEffort = "default") {
     this.client = new Anthropic({ apiKey });
   }
 
@@ -22,6 +23,7 @@ export class AnthropicProvider implements AiProvider {
     const response = await this.client.messages.create({
       model: this.model,
       max_tokens: 8192,
+      ...(this.reasoningEffort === "default" ? {} : { output_config: { effort: this.reasoningEffort } }),
       system: getScheduleGenerationSystemPrompt(),
       messages: [
         {
@@ -29,7 +31,7 @@ export class AnthropicProvider implements AiProvider {
           content: buildScheduleGenerationPrompt(input),
         },
       ],
-    });
+    }, this.reasoningEffort === "default" ? undefined : { headers: { "anthropic-version": "2026-10-21" } });
     if (response.stop_reason === "max_tokens") {
       console.error("[ai:anthropic] Schedule response reached the output token limit.", {
         model: this.model,

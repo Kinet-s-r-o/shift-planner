@@ -5,6 +5,7 @@ import { z } from "zod";
 import { env } from "@/server/config/env";
 import { AI_SETTINGS_KEY } from "@/server/config/managed-settings";
 import { db } from "@/server/db/client";
+import { reasoningEffortSchema } from "@/server/ai/reasoning";
 
 const defaultModels = {
   openai: "gpt-4o-mini",
@@ -37,6 +38,12 @@ const aiSettingsSchema = z.object({
     gemini: z.string().trim().min(1).max(200).default(defaultModels.gemini),
     custom: z.string().trim().max(200).default(defaultModels.custom),
   }).default(defaultModels),
+  reasoningEfforts: z.object({
+    openai: reasoningEffortSchema.default("default"),
+    anthropic: reasoningEffortSchema.default("default"),
+    gemini: reasoningEffortSchema.default("default"),
+    custom: reasoningEffortSchema.default("default"),
+  }).default({ openai: "default", anthropic: "default", gemini: "default", custom: "default" }),
 });
 
 export type AiSettings = z.infer<typeof aiSettingsSchema>;
@@ -49,6 +56,7 @@ const defaultAiSettings: AiSettings = {
   customApiKey: "",
   customBaseUrl: "",
   models: defaultModels,
+  reasoningEfforts: { openai: "default", anthropic: "default", gemini: "default", custom: "default" },
 };
 
 export async function getAiSettings(): Promise<AiSettings> {
@@ -81,6 +89,7 @@ export async function getAiSettings(): Promise<AiSettings> {
     customApiKey: parsed.data.customApiKey.trim(),
     customBaseUrl: parsed.data.customBaseUrl,
     models: parsed.data.models,
+    reasoningEfforts: parsed.data.reasoningEfforts,
   };
 }
 

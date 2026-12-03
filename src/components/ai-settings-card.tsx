@@ -10,14 +10,26 @@ import { useI18n } from "@/i18n/context";
 import SearchableSelect from "@/components/searchable-select";
 import { loadAiModels } from "@/server/actions/ai-models";
 import type { AiModelOption } from "@/server/ai/models";
+import { reasoningEffortSchema, type ExplicitReasoningEffort, type ReasoningEffort } from "@/server/ai/reasoning";
 
 const initialState: ActionState = {
   status: "idle",
 };
 
+const reasoningLabelKeys: Record<ExplicitReasoningEffort, string> = {
+  none: "ai.reasoningNone",
+  minimal: "ai.reasoningMinimal",
+  low: "ai.reasoningLow",
+  medium: "ai.reasoningMedium",
+  high: "ai.reasoningHigh",
+  xhigh: "ai.reasoningXhigh",
+  max: "ai.reasoningMax",
+};
+
 type AiSettingsValue = {
   provider: "openai" | "anthropic" | "gemini" | "custom";
   models: Record<"openai" | "anthropic" | "gemini" | "custom", string>;
+  reasoningEfforts: Record<"openai" | "anthropic" | "gemini" | "custom", ReasoningEffort>;
   hasOpenAiKey: boolean;
   hasAnthropicKey: boolean;
   hasGoogleKey: boolean;
@@ -38,6 +50,7 @@ export function AiSettingsCard({ settings, action, readOnly = false }: AiSetting
   const [state, formAction] = useActionState(action, initialState);
   const [provider, setProvider] = useState<AiSettingsValue["provider"]>(settings.provider);
   const [selectedModels, setSelectedModels] = useState(settings.models);
+  const [selectedEfforts, setSelectedEfforts] = useState(settings.reasoningEfforts);
   const [models, setModels] = useState<AiModelOption[]>([]);
   const [modelsStatus, setModelsStatus] = useState<"loading" | "success" | "missing-key" | "missing-url" | "error">("loading");
   const [refreshModels, setRefreshModels] = useState(0);
@@ -73,6 +86,10 @@ export function AiSettingsCard({ settings, action, readOnly = false }: AiSetting
   }, [settings.models]);
 
   useEffect(() => {
+    setSelectedEfforts(settings.reasoningEfforts);
+  }, [settings.reasoningEfforts]);
+
+  useEffect(() => {
     if (readOnly) return;
     let active = true;
     setModels([]);
@@ -92,6 +109,8 @@ export function AiSettingsCard({ settings, action, readOnly = false }: AiSetting
   const hasGoogleKey = settings.hasGoogleKey;
   const isConfigured = provider === "openai" ? hasOpenAiKey : provider === "anthropic" ? hasAnthropicKey : provider === "gemini" ? hasGoogleKey : settings.hasCustomKey;
   const providerDisplayName = provider === "openai" ? "OpenAI" : provider === "anthropic" ? "Anthropic" : provider === "gemini" ? "Google Gemini" : t("ai.customProvider");
+  const availableEfforts = models.find((model) => model.value === selectedModels[provider])?.reasoningEfforts ?? [];
+  const selectedEffort = selectedEfforts[provider];
 
   return (
     <section className="card stack settings-card-nointro">
@@ -142,7 +161,10 @@ export function AiSettingsCard({ settings, action, readOnly = false }: AiSetting
             name="model"
             className="field-control"
             value={selectedModels[provider]}
-            onChange={(event) => setSelectedModels((current) => ({ ...current, [provider]: event.target.value }))}
+            onChange={(event) => {
+              setSelectedModels((current) => ({ ...current, [provider]: event.target.value }));
+              setSelectedEfforts((current) => ({ ...current, [provider]: "default" }));
+            }}
             aria-describedby="ai-model-status"
           >
             {!models.some((model) => model.value === selectedModels[provider]) ? (
@@ -168,6 +190,28 @@ export function AiSettingsCard({ settings, action, readOnly = false }: AiSetting
             ) : null}
           </div>
         ) : <span id="ai-model-status" />}
+
+        <label className="field">
+          <span className="field-label">{t("ai.reasoningLabel")}</span>
+          <select
+            name="reasoningEffort"
+            className="field-control"
+            value={selectedEffort}
+            aria-describedby="ai-reasoning-hint"
+            aria-invalid={Boolean(state.fieldErrors?.reasoningEffort?.[0])}
+            onChange={(event) => {
+              const parsed = reasoningEffortSchema.safeParse(event.target.value);
+              if (parsed.success) setSelectedEfforts((current) => ({ ...current, [provider]: parsed.data }));
+            }}
+          >
+            <option value="default">{t("ai.reasoningDefault")}</option>
+            {selectedEffort !== "default" && !availableEfforts.includes(selectedEffort) ? <option value={selectedEffort}>{t(reasoningLabelKeys[selectedEffort])}</option> : null}
+            {availableEfforts.map((effort) => <option key={effort} value={effort}>{t(reasoningLabelKeys[effort])}</option>)}
+          </select>
+          <span id="ai-reasoning-hint" className="field-description">
+            {state.fieldErrors?.reasoningEffort?.[0] ?? (availableEfforts.length === 0 ? t("ai.reasoningUnknown") : t("ai.reasoningHint"))}
+          </span>
+        </label>
 
         <div className="settings-grid">
           <article className="settings-overview-card stack-tight">

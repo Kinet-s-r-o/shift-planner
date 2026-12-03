@@ -15,7 +15,7 @@ test("lists provider models and follows Gemini pagination", async () => {
       return Response.json({ object: "list", data: [{ id: "gpt-test", object: "model", created: 0, owned_by: "test" }] });
     }
     if (url.hostname === "api.anthropic.com") {
-      return Response.json({ data: [{ id: "claude-test", display_name: "Claude Test", created_at: "2025-01-01", type: "model" }], has_more: false, first_id: "claude-test", last_id: "claude-test" });
+      return Response.json({ data: [{ id: "claude-test", display_name: "Claude Test", created_at: "2025-01-01", type: "model", capabilities: { effort: { supported: true, low: { supported: true }, high: { supported: true }, max: { supported: false } } } }], has_more: false, first_id: "claude-test", last_id: "claude-test" });
     }
     if (url.searchParams.has("pageToken")) {
       return Response.json({ models: [{ name: "models/gemini-second", supportedGenerationMethods: ["generateContent"] }] });
@@ -29,8 +29,8 @@ test("lists provider models and follows Gemini pagination", async () => {
     });
   };
   const { listAiModels } = await import("../src/server/ai/models");
-  assert.deepEqual(await listAiModels("openai", "test-key"), [{ value: "gpt-test", label: "gpt-test" }]);
-  assert.deepEqual(await listAiModels("anthropic", "test-key"), [{ value: "claude-test", label: "Claude Test (claude-test)" }]);
+  assert.deepEqual(await listAiModels("openai", "test-key"), [{ value: "gpt-test", label: "gpt-test", reasoningEfforts: [] }]);
+  assert.deepEqual(await listAiModels("anthropic", "test-key"), [{ value: "claude-test", label: "Claude Test (claude-test)", reasoningEfforts: ["low", "high"] }]);
   assert.deepEqual((await listAiModels("gemini", "test-key")).map((model) => model.value).sort(), ["gemini-first", "gemini-second"]);
   assert.equal(requests.filter((request) => request.includes("generativelanguage.googleapis.com")).length, 2);
 });
@@ -52,6 +52,9 @@ test("preserves default models for existing settings", async () => {
     gemini: "gemini-2.5-flash",
     custom: "",
   });
+  assert.deepEqual(aiSettingsSchema.parse({ provider: "gemini" }).reasoningEfforts, {
+    openai: "default", anthropic: "default", gemini: "default", custom: "default",
+  });
 });
 
 test("loads and uses a custom OpenAI-compatible endpoint", async () => {
@@ -71,7 +74,7 @@ test("loads and uses a custom OpenAI-compatible endpoint", async () => {
   };
   const { listAiModels } = await import("../src/server/ai/models");
   const { OpenAiProvider } = await import("../src/server/ai/providers/openai");
-  assert.deepEqual(await listAiModels("custom", "custom-key", "http://localhost:9000/v1"), [{ value: "local-model", label: "local-model" }]);
+  assert.deepEqual(await listAiModels("custom", "custom-key", "http://localhost:9000/v1"), [{ value: "local-model", label: "local-model", reasoningEfforts: [] }]);
   const provider = new OpenAiProvider("custom-key", "local-model", "http://localhost:9000/v1");
   assert.equal(provider.name, "custom");
   await provider.generateScheduleDraft({
@@ -87,6 +90,7 @@ test("loads and uses a custom OpenAI-compatible endpoint", async () => {
   const body = JSON.parse(requests[1].body);
   assert.equal(body.model, "local-model");
   assert.equal(body.response_format, undefined);
+  assert.equal(body.reasoning_effort, undefined);
 });
 
 test("validates custom endpoint URLs without embedding credentials or query data", async () => {
@@ -153,4 +157,92 @@ test("distinguishes empty and truncated Anthropic responses without logging thei
   response = { stop_reason: "max_tokens", content: [{ type: "text", text: '{"events":[]}' }] };
   await assert.rejects(provider.generateScheduleDraft(input), (error) =>
     error instanceof AnthropicScheduleResponseError && error.reason === "max_tokens");
+});
+
+test("discovers reported and documented reasoning levels without guessing unknown models", async () => {
+  const { getReportedReasoningEfforts, getDocumentedReasoningEfforts } = await import("../src/server/ai/reasoning");
+  assert.deepEqual(getReportedReasoningEfforts({
+    capabilities: { effort: { supported: true, low: { supported: true }, medium: { supported: false }, high: { supported: true }, xhigh: null } },
+  }), ["low", "high"]);
+  assert.deepEqual(getReportedReasoningEfforts({ supported_reasoning_efforts: ["low", "high", "high"] }), ["low", "high"]);
+  assert.deepEqual(getReportedReasoningEfforts({ capabilities: { effort: { supported: false } } }), []);
+  assert.equal(getReportedReasoningEfforts({}), undefined);
+  assert.deepEqual(getDocumentedReasoningEfforts("openai", "gpt-5.2"), ["none", "low", "medium", "high", "xhigh"]);
+  assert.deepEqual(getDocumentedReasoningEfforts("openai", "gpt-5.2-unknown"), []);
+  assert.deepEqual(getDocumentedReasoningEfforts("gemini", "gemini-3-pro-preview"), ["low", "high"]);
+  assert.deepEqual(getDocumentedReasoningEfforts("gemini", "gemini-2.5-flash"), []);
+});
+
+test("sends selected reasoning effort using each provider's API", async () => {
+  const { OpenAiProvider } = await import("../src/server/ai/providers/openai");
+  const { AnthropicProvider } = await import("../src/server/ai/providers/anthropic");
+  const { GeminiProvider } = await import("../src/server/ai/providers/gemini");
+  const input: ScheduleDraftInput = {
+    startDate: "2025-01-01", endDate: "2025-01-01", fairnessLookbackDays: 0,
+    calendarDays: [], users: [], shiftTypes: [], conditions: [], holidays: [],
+    vacations: [], lockedEntries: [], historicalAssignments: [],
+  };
+  const openai = new OpenAiProvider("test-key", "gpt-5.2", undefined, "xhigh");
+  let openaiBody: Record<string, unknown> | undefined;
+  Reflect.set(openai, "client", { post: async (_path: string, options: { body: Record<string, unknown> }) => {
+    openaiBody = options.body;
+    return { choices: [{ message: { content: '{"events":[]}' } }] };
+  } });
+  await openai.generateScheduleDraft(input);
+  assert.equal(openaiBody?.reasoning_effort, "xhigh");
+
+  const anthropic = new AnthropicProvider("test-key", "claude-test", "low");
+  let anthropicBody: Record<string, unknown> | undefined;
+  let anthropicVersion: string | undefined;
+  Reflect.set(anthropic, "client", { messages: { create: async (body: Record<string, unknown>, options: { headers: Record<string, string> }) => {
+    anthropicBody = body;
+    anthropicVersion = options.headers["anthropic-version"];
+    return { stop_reason: "end_turn", content: [{ type: "text", text: '{"events":[]}' }] };
+  } } });
+  await anthropic.generateScheduleDraft(input);
+  assert.deepEqual(anthropicBody?.output_config, { effort: "low" });
+  assert.equal(anthropicVersion, "2026-10-21");
+
+  const gemini = new GeminiProvider("test-key", "gemini-3-pro-preview", "high");
+  let geminiConfig: Record<string, unknown> | undefined;
+  Reflect.set(gemini, "client", { getGenerativeModel: (request: { generationConfig: Record<string, unknown> }) => {
+    geminiConfig = request.generationConfig;
+    return { generateContent: async () => ({ response: { text: () => '{"events":[]}' } }) };
+  } });
+  await gemini.generateScheduleDraft(input);
+  assert.deepEqual(geminiConfig?.thinkingConfig, { thinkingLevel: "HIGH" });
+});
+
+test("serializes reasoning parameters through provider SDKs", async () => {
+  const { OpenAiProvider } = await import("../src/server/ai/providers/openai");
+  const { AnthropicProvider } = await import("../src/server/ai/providers/anthropic");
+  const { GeminiProvider } = await import("../src/server/ai/providers/gemini");
+  const requests: Array<{ url: string; body: Record<string, unknown> }> = [];
+  globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    const body = JSON.parse(String(init?.body));
+    requests.push({ url, body });
+    if (url.includes("anthropic.com")) {
+      return Response.json({ stop_reason: "end_turn", content: [{ type: "text", text: '{"events":[]}' }] });
+    }
+    if (url.includes("googleapis.com")) {
+      return Response.json({ candidates: [{ content: { parts: [{ text: '{"events":[]}' }], role: "model" }, finishReason: "STOP" }] });
+    }
+    return Response.json({ choices: [{ message: { content: '{"events":[]}' } }] });
+  };
+  const input: ScheduleDraftInput = {
+    startDate: "2025-01-01", endDate: "2025-01-01", fairnessLookbackDays: 0,
+    calendarDays: [], users: [], shiftTypes: [], conditions: [], holidays: [],
+    vacations: [], lockedEntries: [], historicalAssignments: [],
+  };
+  const openai = new OpenAiProvider("test-key", "gpt-5.2", undefined, "xhigh");
+  const anthropic = new AnthropicProvider("test-key", "claude-test", "low");
+  Reflect.set(Reflect.get(openai, "client"), "fetch", globalThis.fetch);
+  Reflect.set(Reflect.get(anthropic, "client"), "fetch", globalThis.fetch);
+  await openai.generateScheduleDraft(input);
+  await anthropic.generateScheduleDraft(input);
+  await new GeminiProvider("test-key", "gemini-3-pro-preview", "high").generateScheduleDraft(input);
+  assert.equal(requests[0].body.reasoning_effort, "xhigh");
+  assert.deepEqual(requests[1].body.output_config, { effort: "low" });
+  assert.deepEqual(requests[2].body.generationConfig, { responseMimeType: "application/json", thinkingConfig: { thinkingLevel: "HIGH" } });
 });

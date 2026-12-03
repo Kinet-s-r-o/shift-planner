@@ -72,6 +72,7 @@ export default async function SettingsPage() {
             settings={{
               provider: aiSettings.provider,
               models: aiSettings.models,
+              reasoningEfforts: aiSettings.reasoningEfforts,
               hasOpenAiKey: Boolean(aiSettings.openAiApiKey),
               hasAnthropicKey: Boolean(aiSettings.anthropicApiKey),
               hasGoogleKey: Boolean(aiSettings.googleApiKey),

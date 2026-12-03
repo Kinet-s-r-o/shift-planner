@@ -7,6 +7,8 @@ import { z } from "zod";
 import type { ActionState } from "@/components/entity-module.types";
 import { createAiProvider } from "@/server/ai";
 import { AnthropicScheduleResponseError } from "@/server/ai/providers/anthropic";
+import { listAiModels } from "@/server/ai/models";
+import { reasoningEffortSchema } from "@/server/ai/reasoning";
 import { requirePermission } from "@/server/auth/access";
 import { getCurrentUser } from "@/server/auth/index";
 import { hashPassword } from "@/server/auth/password";
@@ -457,6 +459,7 @@ const notificationTestFormSchema = z.object({
 const aiSettingsFormSchema = z.object({
   provider: z.enum(["openai", "anthropic", "gemini", "custom"]),
   model: z.string().trim().max(200),
+  reasoningEffort: reasoningEffortSchema,
   openAiApiKey: z.string().trim().optional(),
   anthropicApiKey: z.string().trim().optional(),
   googleApiKey: z.string().trim().optional(),
@@ -2073,6 +2076,7 @@ export async function upsertAiSettingsAction(_: ActionState, formData: FormData)
   const parsed = aiSettingsFormSchema.safeParse({
     provider: parseOptionalString(formData.get("provider")) ?? "openai",
     model: parseOptionalString(formData.get("model")) ?? "",
+    reasoningEffort: parseOptionalString(formData.get("reasoningEffort")) ?? "default",
     openAiApiKey: parseOptionalString(formData.get("openAiApiKey")),
     anthropicApiKey: parseOptionalString(formData.get("anthropicApiKey")),
     googleApiKey: parseOptionalString(formData.get("googleApiKey")),
@@ -2102,7 +2106,11 @@ export async function upsertAiSettingsAction(_: ActionState, formData: FormData)
     const googleApiKey = parsed.data.clearGoogleApiKey ? "" : (parsed.data.googleApiKey ?? currentSettings.googleApiKey);
     const customApiKey = parsed.data.clearCustomApiKey ? "" : (parsed.data.customApiKey ?? currentSettings.customApiKey);
     const models = { ...currentSettings.models, [parsed.data.provider]: parsed.data.model };
-    if (parsed.data.customBaseUrl !== currentSettings.customBaseUrl) models.custom = "";
+    const reasoningEfforts = { ...currentSettings.reasoningEfforts, [parsed.data.provider]: parsed.data.reasoningEffort };
+    if (parsed.data.customBaseUrl !== currentSettings.customBaseUrl) {
+      models.custom = "";
+      reasoningEfforts.custom = "default";
+    }
 
     const nextSettings = aiSettingsSchema.parse({
       provider: parsed.data.provider,
@@ -2112,6 +2120,7 @@ export async function upsertAiSettingsAction(_: ActionState, formData: FormData)
       customApiKey,
       customBaseUrl: parsed.data.customBaseUrl,
       models,
+      reasoningEfforts,
     });
 
     if (nextSettings.provider === "openai" && !nextSettings.openAiApiKey) {
@@ -2134,6 +2143,24 @@ export async function upsertAiSettingsAction(_: ActionState, formData: FormData)
 
     if (nextSettings.provider === "custom" && !nextSettings.customApiKey) {
       return errorState(tr(d, "action.reviewAiFields"), { customApiKey: [tr(d, "ai.customKeyRequired")] });
+    }
+
+    const effort = nextSettings.reasoningEfforts[nextSettings.provider];
+    if (effort !== "default") {
+      const apiKey = nextSettings.provider === "openai" ? nextSettings.openAiApiKey
+        : nextSettings.provider === "anthropic" ? nextSettings.anthropicApiKey
+        : nextSettings.provider === "gemini" ? nextSettings.googleApiKey : nextSettings.customApiKey;
+      let availableModels;
+      try {
+        availableModels = await listAiModels(nextSettings.provider, apiKey, nextSettings.customBaseUrl);
+      } catch {
+        console.error(`[ai] Failed to verify reasoning capabilities for ${nextSettings.provider}.`);
+        return errorState(tr(d, "ai.reasoningVerifyError"));
+      }
+      const model = availableModels.find((item) => item.value === nextSettings.models[nextSettings.provider]);
+      if (!model?.reasoningEfforts.includes(effort)) {
+        return errorState(tr(d, "action.reviewAiFields"), { reasoningEffort: [tr(d, "ai.reasoningUnsupported")] });
+      }
     }
 
     await db.appSetting.upsert({

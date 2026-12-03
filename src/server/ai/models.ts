@@ -6,8 +6,9 @@ import { z } from "zod";
 
 import type { AiSettings } from "@/server/config/ai-settings";
 import { customOpenAiFetch } from "@/server/ai/providers/openai";
+import { getDocumentedReasoningEfforts, getReportedReasoningEfforts, type ExplicitReasoningEffort } from "@/server/ai/reasoning";
 
-export type AiModelOption = { value: string; label: string };
+export type AiModelOption = { value: string; label: string; reasoningEfforts: ExplicitReasoningEffort[] };
 
 const geminiResponseSchema = z.object({
   models: z.array(z.object({
@@ -28,12 +29,13 @@ export async function listAiModels(provider: AiSettings["provider"], apiKey: str
       ...(provider === "custom" ? { baseURL: customBaseUrl, fetch: customOpenAiFetch } : { fetch: globalThis.fetch }),
     });
     for await (const model of client.models.list()) {
-      models.push({ value: model.id, label: model.id });
+      const reported = getReportedReasoningEfforts(model);
+      models.push({ value: model.id, label: model.id, reasoningEfforts: reported ?? (provider === "openai" ? getDocumentedReasoningEfforts("openai", model.id) : []) });
     }
   } else if (provider === "anthropic") {
     const client = new Anthropic({ apiKey, fetch: globalThis.fetch });
-    for await (const model of client.models.list({ limit: 100 })) {
-      models.push({ value: model.id, label: `${model.display_name} (${model.id})` });
+    for await (const model of client.models.list({ limit: 100 }, { headers: { "anthropic-version": "2026-10-21" } })) {
+      models.push({ value: model.id, label: `${model.display_name} (${model.id})`, reasoningEfforts: getReportedReasoningEfforts(model) ?? [] });
     }
   } else {
     let pageToken: string | undefined;
@@ -47,7 +49,7 @@ export async function listAiModels(provider: AiSettings["provider"], apiKey: str
       for (const model of page.models ?? []) {
         if (model.supportedGenerationMethods.includes("generateContent")) {
           const value = model.name.slice("models/".length);
-          models.push({ value, label: model.displayName ? `${model.displayName} (${value})` : value });
+          models.push({ value, label: model.displayName ? `${model.displayName} (${value})` : value, reasoningEfforts: getDocumentedReasoningEfforts("gemini", value) });
         }
       }
       pageToken = page.nextPageToken;

@@ -13,7 +13,7 @@ export async function createAiProvider(): Promise<AiProvider> {
     if (!settings.customBaseUrl || !settings.customApiKey || !settings.models.custom) {
       throw new Error("Custom OpenAI-compatible URL, API key and model are required.");
     }
-    return new OpenAiProvider(settings.customApiKey, settings.models.custom, settings.customBaseUrl);
+    return new OpenAiProvider(settings.customApiKey, settings.models.custom, settings.customBaseUrl, settings.reasoningEfforts.custom);
   }
 
   if (settings.provider === "anthropic") {
@@ -21,7 +21,7 @@ export async function createAiProvider(): Promise<AiProvider> {
       throw new Error("ANTHROPIC_API_KEY is missing.");
     }
 
-    return new AnthropicProvider(settings.anthropicApiKey, settings.models.anthropic);
+    return new AnthropicProvider(settings.anthropicApiKey, settings.models.anthropic, settings.reasoningEfforts.anthropic);
   }
 
   if (settings.provider === "gemini") {
@@ -29,12 +29,12 @@ export async function createAiProvider(): Promise<AiProvider> {
       throw new Error("GOOGLE_API_KEY is missing.");
     }
 
-    return new GeminiProvider(settings.googleApiKey, settings.models.gemini);
+    return new GeminiProvider(settings.googleApiKey, settings.models.gemini, settings.reasoningEfforts.gemini);
   }
 
   if (!settings.openAiApiKey) {
     throw new Error("OPENAI_API_KEY is missing.");
   }
 
-  return new OpenAiProvider(settings.openAiApiKey, settings.models.openai);
+  return new OpenAiProvider(settings.openAiApiKey, settings.models.openai, undefined, settings.reasoningEfforts.openai);
 }
