@@ -73,26 +73,17 @@ openssl rand -base64 48
 
 ## 3. Nastav HTTPS doménu (Caddy)
 
-Otvor `ops/Caddyfile` a nahraď `:80` svojou doménou:
+Set `CADDY_HOSTNAME` in `.env` to your domain:
 
-```caddyfile
-pohotovosti.example.com {
-  encode gzip zstd
-
-  @health path /api/health
-  handle @health {
-    reverse_proxy web:3000
-  }
-
-  handle {
-    reverse_proxy web:3000
-  }
-}
+```env
+CADDY_HOSTNAME=pohotovosti.example.com
 ```
 
 Caddy automaticky zaobstará Let's Encrypt TLS certifikát.
 
 > Ak chceš len HTTP (napr. za iným reverse proxy), ponechaj `:80`.
+
+The Caddy configuration is included in the proxy image. Rebuild the image after editing `ops/Caddyfile`.
 
 ---
 
