@@ -129,3 +129,28 @@ test("passes selected models to schedule generation for each provider", async ()
   await gemini.generateScheduleDraft(input);
   assert.deepEqual(selected, ["chosen-openai", "chosen-anthropic", "chosen-gemini"]);
 });
+
+test("distinguishes empty and truncated Anthropic responses without logging their contents", async (context) => {
+  const { AnthropicProvider, AnthropicScheduleResponseError } = await import("../src/server/ai/providers/anthropic");
+  const log = context.mock.method(console, "error", () => {});
+  const input: ScheduleDraftInput = {
+    startDate: "2025-01-01", endDate: "2025-01-01", fairnessLookbackDays: 0,
+    calendarDays: [], users: [], shiftTypes: [], conditions: [], holidays: [],
+    vacations: [], lockedEntries: [], historicalAssignments: [],
+  };
+  const provider = new AnthropicProvider("test-key", "chosen-anthropic");
+  let response: { stop_reason: string; content: Array<{ type: string; thinking?: string; text?: string }> } = {
+    stop_reason: "end_turn", content: [{ type: "thinking", thinking: "private content" }],
+  };
+  Reflect.set(provider, "client", { messages: { create: async () => response } });
+
+  await assert.rejects(provider.generateScheduleDraft(input), (error) =>
+    error instanceof AnthropicScheduleResponseError && error.reason === "empty");
+  assert.deepEqual(log.mock.calls[0].arguments[1], {
+    model: "chosen-anthropic", stopReason: "end_turn", contentTypes: ["thinking"],
+  });
+
+  response = { stop_reason: "max_tokens", content: [{ type: "text", text: '{"events":[]}' }] };
+  await assert.rejects(provider.generateScheduleDraft(input), (error) =>
+    error instanceof AnthropicScheduleResponseError && error.reason === "max_tokens");
+});

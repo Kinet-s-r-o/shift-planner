@@ -1013,6 +1013,8 @@ const sk: TranslationDictionary = {
   "action.noActiveShifts": "Nie sú dostupné žiadne aktívne typy zmien pre AI generovanie.",
   "action.noActiveUsers": "Žiadni aktívni používatelia nemajú priradené typy zmien pre AI generovanie.",
   "action.aiNoResults": "AI nevygenerovalo žiadne záznamy pre zadané obdobie.",
+  "action.aiAnthropicEmpty": "Anthropic nevrátil textovú odpoveď. Skúste to znova alebo vyberte iný model. Stav odpovede je v serverovom logu.",
+  "action.aiAnthropicTokenLimit": "Anthropic dosiahol limit výstupných tokenov pred dokončením rozvrhu. Skúste kratšie obdobie alebo vyberte iný model.",
   "action.aiOutOfRange": "AI vrátilo udalosť mimo požadovaný rozsah: {date}.",
   "action.aiUnknownUser": "AI vrátilo neznáme alebo nedostupné ID používateľa: {userId}.",
   "action.aiShiftNotAssigned": "AI priradilo typ zmeny {shiftTypeId} používateľovi {userId}, ale daný typ zmeny nie je k nemu priradený.",

@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import type { ActionState } from "@/components/entity-module.types";
 import { createAiProvider } from "@/server/ai";
+import { AnthropicScheduleResponseError } from "@/server/ai/providers/anthropic";
 import { requirePermission } from "@/server/auth/access";
 import { getCurrentUser } from "@/server/auth/index";
 import { hashPassword } from "@/server/auth/password";
@@ -128,6 +129,9 @@ function parseUtcDate(dateValue: string) {
 }
 
 function parseActionError(error: unknown, d?: TranslationDictionary) {
+  if (error instanceof AnthropicScheduleResponseError && d) {
+    return tr(d, error.reason === "max_tokens" ? "action.aiAnthropicTokenLimit" : "action.aiAnthropicEmpty");
+  }
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
     if (error.code === "P2002") {
       return d ? tr(d, "action.duplicateRecord") : "A record with the same unique value already exists.";

@@ -1013,6 +1013,8 @@ const en: TranslationDictionary = {
   "action.noActiveShifts": "No active shift types are available for AI generation.",
   "action.noActiveUsers": "No active users have assigned shift types for AI generation.",
   "action.aiNoResults": "AI did not generate any records for the given period.",
+  "action.aiAnthropicEmpty": "Anthropic returned no text. Try again or select another model. The server log contains the response status.",
+  "action.aiAnthropicTokenLimit": "Anthropic reached the output token limit before completing the schedule. Try a shorter period or select another model.",
   "action.aiOutOfRange": "AI returned an event outside the requested range: {date}.",
   "action.aiUnknownUser": "AI returned an unknown or unavailable user id: {userId}.",
   "action.aiShiftNotAssigned": "AI assigned shift type {shiftTypeId} to user {userId}, but that shift type is not assigned to the user.",
