@@ -21,7 +21,7 @@ export async function createAiProvider(): Promise<AiProvider> {
       throw new Error("ANTHROPIC_API_KEY is missing.");
     }
 
-    return new AnthropicProvider(settings.anthropicApiKey, settings.models.anthropic, settings.reasoningEfforts.anthropic);
+    return new AnthropicProvider(settings.anthropicApiKey, settings.models.anthropic, settings.reasoningEfforts.anthropic, settings.anthropicMaxTokens);
   }
 
   if (settings.provider === "gemini") {

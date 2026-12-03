@@ -6,6 +6,7 @@ import { env } from "@/server/config/env";
 import { AI_SETTINGS_KEY } from "@/server/config/managed-settings";
 import { db } from "@/server/db/client";
 import { reasoningEffortSchema } from "@/server/ai/reasoning";
+import { anthropicMaxTokensSchema, DEFAULT_ANTHROPIC_MAX_TOKENS } from "@/server/ai/anthropic-settings";
 
 const defaultModels = {
   openai: "gpt-4o-mini",
@@ -32,6 +33,7 @@ const aiSettingsSchema = z.object({
   googleApiKey: z.string().default(""),
   customApiKey: z.string().default(""),
   customBaseUrl: customAiUrlSchema.default(""),
+  anthropicMaxTokens: anthropicMaxTokensSchema.default(DEFAULT_ANTHROPIC_MAX_TOKENS),
   models: z.object({
     openai: z.string().trim().min(1).max(200).default(defaultModels.openai),
     anthropic: z.string().trim().min(1).max(200).default(defaultModels.anthropic),
@@ -55,6 +57,7 @@ const defaultAiSettings: AiSettings = {
   googleApiKey: env.GOOGLE_API_KEY ?? "",
   customApiKey: "",
   customBaseUrl: "",
+  anthropicMaxTokens: DEFAULT_ANTHROPIC_MAX_TOKENS,
   models: defaultModels,
   reasoningEfforts: { openai: "default", anthropic: "default", gemini: "default", custom: "default" },
 };
@@ -88,6 +91,7 @@ export async function getAiSettings(): Promise<AiSettings> {
     googleApiKey: parsed.data.googleApiKey.trim(),
     customApiKey: parsed.data.customApiKey.trim(),
     customBaseUrl: parsed.data.customBaseUrl,
+    anthropicMaxTokens: parsed.data.anthropicMaxTokens,
     models: parsed.data.models,
     reasoningEfforts: parsed.data.reasoningEfforts,
   };

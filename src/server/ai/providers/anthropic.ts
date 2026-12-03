@@ -3,6 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import type { AiProvider, ScheduleDraftInput, ScheduleDraftOutput } from "@/server/ai/contracts";
 import { buildScheduleGenerationPrompt, getScheduleGenerationSystemPrompt, parseScheduleGenerationResponse } from "@/server/ai/schedule-generation";
 import type { ReasoningEffort } from "@/server/ai/reasoning";
+import { DEFAULT_ANTHROPIC_MAX_TOKENS } from "@/server/ai/anthropic-settings";
 
 export class AnthropicScheduleResponseError extends Error {
   constructor(readonly reason: "empty" | "max_tokens") {
@@ -15,14 +16,14 @@ export class AnthropicProvider implements AiProvider {
   readonly name = "anthropic" as const;
   private readonly client: Anthropic;
 
-  constructor(apiKey: string, private readonly model: string, private readonly reasoningEffort: ReasoningEffort = "default") {
+  constructor(apiKey: string, private readonly model: string, private readonly reasoningEffort: ReasoningEffort = "default", private readonly maxTokens = DEFAULT_ANTHROPIC_MAX_TOKENS) {
     this.client = new Anthropic({ apiKey });
   }
 
   async generateScheduleDraft(input: ScheduleDraftInput): Promise<ScheduleDraftOutput> {
     const response = await this.client.messages.create({
       model: this.model,
-      max_tokens: 8192,
+      max_tokens: this.maxTokens,
       ...(this.reasoningEffort === "default" ? {} : { output_config: { effort: this.reasoningEffort } }),
       system: getScheduleGenerationSystemPrompt(),
       messages: [

@@ -73,6 +73,7 @@ export default async function SettingsPage() {
               provider: aiSettings.provider,
               models: aiSettings.models,
               reasoningEfforts: aiSettings.reasoningEfforts,
+              anthropicMaxTokens: aiSettings.anthropicMaxTokens,
               hasOpenAiKey: Boolean(aiSettings.openAiApiKey),
               hasAnthropicKey: Boolean(aiSettings.anthropicApiKey),
               hasGoogleKey: Boolean(aiSettings.googleApiKey),

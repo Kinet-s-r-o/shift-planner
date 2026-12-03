@@ -30,6 +30,7 @@ type AiSettingsValue = {
   provider: "openai" | "anthropic" | "gemini" | "custom";
   models: Record<"openai" | "anthropic" | "gemini" | "custom", string>;
   reasoningEfforts: Record<"openai" | "anthropic" | "gemini" | "custom", ReasoningEffort>;
+  anthropicMaxTokens: number;
   hasOpenAiKey: boolean;
   hasAnthropicKey: boolean;
   hasGoogleKey: boolean;
@@ -51,6 +52,7 @@ export function AiSettingsCard({ settings, action, readOnly = false }: AiSetting
   const [provider, setProvider] = useState<AiSettingsValue["provider"]>(settings.provider);
   const [selectedModels, setSelectedModels] = useState(settings.models);
   const [selectedEfforts, setSelectedEfforts] = useState(settings.reasoningEfforts);
+  const [anthropicMaxTokens, setAnthropicMaxTokens] = useState(String(settings.anthropicMaxTokens));
   const [models, setModels] = useState<AiModelOption[]>([]);
   const [modelsStatus, setModelsStatus] = useState<"loading" | "success" | "missing-key" | "missing-url" | "error">("loading");
   const [refreshModels, setRefreshModels] = useState(0);
@@ -88,6 +90,10 @@ export function AiSettingsCard({ settings, action, readOnly = false }: AiSetting
   useEffect(() => {
     setSelectedEfforts(settings.reasoningEfforts);
   }, [settings.reasoningEfforts]);
+
+  useEffect(() => {
+    setAnthropicMaxTokens(String(settings.anthropicMaxTokens));
+  }, [settings.anthropicMaxTokens]);
 
   useEffect(() => {
     if (readOnly) return;
@@ -245,6 +251,12 @@ export function AiSettingsCard({ settings, action, readOnly = false }: AiSetting
                 <span className="field-label">{t("ai.deleteAnthropic")}</span>
                 <span className="field-description">{t("ai.deleteAnthropicHint")}</span>
               </span>
+            </label>
+            <label className="field">
+              <span className="field-label">{t("ai.anthropicMaxTokensLabel")}</span>
+              <input type="number" name="anthropicMaxTokens" className="field-control" min={1} max={Number.MAX_SAFE_INTEGER} step={1} required value={anthropicMaxTokens} onChange={(event) => setAnthropicMaxTokens(event.target.value)} aria-invalid={Boolean(state.fieldErrors?.anthropicMaxTokens?.[0])} aria-describedby={state.fieldErrors?.anthropicMaxTokens?.[0] ? "anthropic-max-tokens-hint anthropic-max-tokens-error" : "anthropic-max-tokens-hint"} />
+              <span id="anthropic-max-tokens-hint" className="field-description">{t("ai.anthropicMaxTokensHint")}</span>
+              {state.fieldErrors?.anthropicMaxTokens?.[0] ? <span id="anthropic-max-tokens-error" className="field-error">{state.fieldErrors.anthropicMaxTokens[0]}</span> : null}
             </label>
           </article>
 

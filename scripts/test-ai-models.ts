@@ -55,6 +55,36 @@ test("preserves default models for existing settings", async () => {
   assert.deepEqual(aiSettingsSchema.parse({ provider: "gemini" }).reasoningEfforts, {
     openai: "default", anthropic: "default", gemini: "default", custom: "default",
   });
+  assert.equal(aiSettingsSchema.parse({ provider: "gemini" }).anthropicMaxTokens, 8192);
+});
+
+test("validates and uses the configured Anthropic output token limit", async (context) => {
+  const { aiSettingsSchema } = await import("../src/server/config/ai-settings");
+  const { db } = await import("../src/server/db/client");
+  const { createAiProvider } = await import("../src/server/ai");
+  for (const value of [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, "8192"]) {
+    assert.equal(aiSettingsSchema.safeParse({ anthropicMaxTokens: value }).success, false);
+  }
+  assert.equal(aiSettingsSchema.parse({ anthropicMaxTokens: 16384 }).anthropicMaxTokens, 16384);
+
+  const originalFindUnique = db.appSetting.findUnique;
+  Reflect.set(db.appSetting, "findUnique", async () => ({
+    value: { provider: "anthropic", anthropicApiKey: "test-key", anthropicMaxTokens: 16384 },
+  }));
+  context.after(() => Reflect.set(db.appSetting, "findUnique", originalFindUnique));
+
+  const provider = await createAiProvider();
+  let request: Record<string, unknown> | undefined;
+  Reflect.set(Reflect.get(provider, "client"), "fetch", async (_input: unknown, init: RequestInit) => {
+    request = JSON.parse(String(init.body));
+    return Response.json({ stop_reason: "end_turn", content: [{ type: "text", text: '{"events":[]}' }] });
+  });
+  await provider.generateScheduleDraft({
+    startDate: "2025-01-01", endDate: "2025-01-01", fairnessLookbackDays: 0,
+    calendarDays: [], users: [], shiftTypes: [], conditions: [], holidays: [],
+    vacations: [], lockedEntries: [], historicalAssignments: [],
+  });
+  assert.equal(request?.max_tokens, 16384);
 });
 
 test("loads and uses a custom OpenAI-compatible endpoint", async () => {

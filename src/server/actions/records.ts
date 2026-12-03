@@ -14,6 +14,7 @@ import { getCurrentUser } from "@/server/auth/index";
 import { hashPassword } from "@/server/auth/password";
 import { ensurePermissionCatalog, permissionCatalog, type PermissionCode } from "@/server/auth/permissions";
 import { aiSettingsSchema, customAiUrlSchema, defaultAiSettings, getAiSettings } from "@/server/config/ai-settings";
+import { anthropicMaxTokensSchema } from "@/server/ai/anthropic-settings";
 import { defaultNotificationSettings, getNotificationSettings, notificationSettingsSchema } from "@/server/config/notification-settings";
 import { httpsSettingsSchema, defaultHttpsSettings, getHttpsSettings } from "@/server/config/https-settings";
 import { AI_SETTINGS_KEY, BROWSER_NOTIFICATION_SETTINGS_KEY, NOTIFICATION_SETTINGS_KEY, HTTPS_SETTINGS_KEY, isManagedSettingKey } from "@/server/config/managed-settings";
@@ -2073,6 +2074,11 @@ export async function sendNotificationTestAction(_: ActionState, formData: FormD
 export async function upsertAiSettingsAction(_: ActionState, formData: FormData): Promise<ActionState> {
   const actorId = await requireCurrentPermission("settings:edit");
   const d = await getDict();
+  const maxTokensValue = parseOptionalString(formData.get("anthropicMaxTokens"));
+  const maxTokens = maxTokensValue && /^\d+$/.test(maxTokensValue) ? Number(maxTokensValue) : NaN;
+  if (!anthropicMaxTokensSchema.safeParse(maxTokens).success) {
+    return errorState(tr(d, "action.reviewAiFields"), { anthropicMaxTokens: [tr(d, "ai.anthropicMaxTokensInvalid")] });
+  }
   const parsed = aiSettingsFormSchema.safeParse({
     provider: parseOptionalString(formData.get("provider")) ?? "openai",
     model: parseOptionalString(formData.get("model")) ?? "",
@@ -2119,6 +2125,7 @@ export async function upsertAiSettingsAction(_: ActionState, formData: FormData)
       googleApiKey,
       customApiKey,
       customBaseUrl: parsed.data.customBaseUrl,
+      anthropicMaxTokens: maxTokens,
       models,
       reasoningEfforts,
     });
