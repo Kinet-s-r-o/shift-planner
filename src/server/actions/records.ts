@@ -7,6 +7,7 @@ import { z } from "zod";
 import type { ActionState } from "@/components/entity-module.types";
 import { createAiProvider } from "@/server/ai";
 import { AnthropicScheduleResponseError } from "@/server/ai/providers/anthropic";
+import { OpenAiScheduleResponseError } from "@/server/ai/providers/openai";
 import { listAiModels } from "@/server/ai/models";
 import { reasoningEffortSchema } from "@/server/ai/reasoning";
 import { requirePermission } from "@/server/auth/access";
@@ -134,6 +135,9 @@ function parseUtcDate(dateValue: string) {
 function parseActionError(error: unknown, d?: TranslationDictionary) {
   if (error instanceof AnthropicScheduleResponseError && d) {
     return tr(d, error.reason === "max_tokens" ? "action.aiAnthropicTokenLimit" : "action.aiAnthropicEmpty");
+  }
+  if (error instanceof OpenAiScheduleResponseError && d) {
+    return tr(d, error.reason === "invalid" ? "action.aiOpenAiInvalid" : error.reason === "length" ? "action.aiOpenAiTokenLimit" : "action.aiOpenAiEmpty");
   }
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
     if (error.code === "P2002") {

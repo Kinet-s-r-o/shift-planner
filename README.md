@@ -22,6 +22,7 @@ The current scaffold includes:
 - AI settings also allow a model's supported reasoning effort to be selected. The provider default preserves existing behavior; unknown capabilities are not guessed. Anthropic capabilities come from its models API, while OpenAI and Gemini use documented model-specific levels. Custom OpenAI-compatible endpoints can expose `supported_reasoning_efforts` per model.
 - Anthropic's maximum output tokens can be configured in AI settings; existing configurations default to 8192. The selected model determines the maximum supported value.
 - For a custom OpenAI-compatible API, save its base URL (including the version path, such as `/v1`) and API key, then select and save a model. The endpoint must support `/models` and `/chat/completions`. HTTP endpoints send the key and schedule data without encryption.
+- Chat completion responses must contain a `choices` array with a text message. Invalid or incomplete responses are reported in the application, with response-shape diagnostics in the server log.
 - After upgrading, run `npx prisma db push` to add the custom provider to the AI audit enum.
 - worker entrypoint
 - placeholder routes for all major modules

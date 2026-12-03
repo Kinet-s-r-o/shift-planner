@@ -123,6 +123,48 @@ test("loads and uses a custom OpenAI-compatible endpoint", async () => {
   assert.equal(body.reasoning_effort, undefined);
 });
 
+test("accepts a chat completion returned as text by a custom endpoint", async () => {
+  const { OpenAiProvider } = await import("../src/server/ai/providers/openai");
+  const provider = new OpenAiProvider("test-key", "local-model", "http://localhost:9000/v1");
+  Reflect.set(Reflect.get(provider, "client"), "fetch", async () => new Response(
+    JSON.stringify({ choices: [{ message: { content: '{"events":[]}' } }] }),
+    { headers: { "content-type": "text/plain" } },
+  ));
+  const result = await provider.generateScheduleDraft({
+    startDate: "2025-01-01", endDate: "2025-01-01", fairnessLookbackDays: 0,
+    calendarDays: [], users: [], shiftTypes: [], conditions: [], holidays: [],
+    vacations: [], lockedEntries: [], historicalAssignments: [],
+  });
+  assert.deepEqual(result.events, []);
+});
+
+test("reports invalid, empty and truncated OpenAI-compatible responses without logging their contents", async (context) => {
+  const { OpenAiProvider, OpenAiScheduleResponseError } = await import("../src/server/ai/providers/openai");
+  const log = context.mock.method(console, "error", () => {});
+  const provider = new OpenAiProvider("test-key", "local-model", "http://localhost:9000/v1");
+  const input: ScheduleDraftInput = {
+    startDate: "2025-01-01", endDate: "2025-01-01", fairnessLookbackDays: 0,
+    calendarDays: [], users: [], shiftTypes: [], conditions: [], holidays: [],
+    vacations: [], lockedEntries: [], historicalAssignments: [],
+  };
+  let response: unknown;
+  Reflect.set(provider, "client", { chat: { completions: { create: async () => response } } });
+
+  for (const [value, reason] of [
+    [{ error: "private content" }, "invalid"],
+    [null, "invalid"],
+    ["private content", "invalid"],
+    [{ choices: [] }, "invalid"],
+    [{ choices: [{ message: { content: null } }] }, "empty"],
+    [{ choices: [{ message: { content: '{"events":[]}' }, finish_reason: "length" }] }, "length"],
+  ] as const) {
+    response = value;
+    await assert.rejects(provider.generateScheduleDraft(input), (error) =>
+      error instanceof OpenAiScheduleResponseError && error.reason === reason);
+  }
+  assert.equal(JSON.stringify(log.mock.calls).includes("private content"), false);
+});
+
 test("validates custom endpoint URLs without embedding credentials or query data", async () => {
   const { customAiUrlSchema } = await import("../src/server/config/ai-settings");
   for (const url of ["https://example.com/v1", "http://localhost:9000/v1", ""]) {
