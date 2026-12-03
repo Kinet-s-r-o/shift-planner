@@ -2181,7 +2181,7 @@ ul {
   display: flex;
   flex-direction: column;
   width: min(960px, 100vw);
-  height: 100dvh;
+  height: 100%;
   padding: calc(22px + var(--safe-top)) calc(20px + var(--safe-right)) calc(22px + var(--safe-bottom))
     calc(20px + var(--safe-left));
   border-left: 1px solid rgba(205, 225, 230, 0.95);
@@ -2251,8 +2251,6 @@ ul {
 .schedule-export-dialog {
   width: min(820px, 100vw);
   max-width: 100vw;
-  height: 100dvh;
-  max-height: 100dvh;
   border-radius: 0;
   box-shadow: -24px 0 60px rgba(41, 69, 80, 0.12);
   animation: slide-in-right 220ms ease-out;
