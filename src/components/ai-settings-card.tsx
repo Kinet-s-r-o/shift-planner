@@ -8,16 +8,21 @@ import { FormSubmitButton } from "@/components/form-submit-button";
 import type { ActionState } from "@/components/entity-module.types";
 import { useI18n } from "@/i18n/context";
 import SearchableSelect from "@/components/searchable-select";
+import { loadAiModels } from "@/server/actions/ai-models";
+import type { AiModelOption } from "@/server/ai/models";
 
 const initialState: ActionState = {
   status: "idle",
 };
 
 type AiSettingsValue = {
-  provider: "openai" | "anthropic" | "gemini";
-  openAiApiKey: string;
-  anthropicApiKey: string;
-  googleApiKey: string;
+  provider: "openai" | "anthropic" | "gemini" | "custom";
+  models: Record<"openai" | "anthropic" | "gemini" | "custom", string>;
+  hasOpenAiKey: boolean;
+  hasAnthropicKey: boolean;
+  hasGoogleKey: boolean;
+  hasCustomKey: boolean;
+  customBaseUrl: string;
 };
 
 type AiSettingsCardProps = {
@@ -32,6 +37,10 @@ export function AiSettingsCard({ settings, action, readOnly = false }: AiSetting
   const { notify } = useBrowserNotifications();
   const [state, formAction] = useActionState(action, initialState);
   const [provider, setProvider] = useState<AiSettingsValue["provider"]>(settings.provider);
+  const [selectedModels, setSelectedModels] = useState(settings.models);
+  const [models, setModels] = useState<AiModelOption[]>([]);
+  const [modelsStatus, setModelsStatus] = useState<"loading" | "success" | "missing-key" | "missing-url" | "error">("loading");
+  const [refreshModels, setRefreshModels] = useState(0);
 
   useEffect(() => {
     if (state.status === "success" && state.message) {
@@ -40,6 +49,7 @@ export function AiSettingsCard({ settings, action, readOnly = false }: AiSetting
         title: t("ai.title"),
         message: state.message,
       });
+      setRefreshModels((value) => value + 1);
       router.refresh();
     }
   }, [notify, router, state.message, state.status]);
@@ -58,11 +68,30 @@ export function AiSettingsCard({ settings, action, readOnly = false }: AiSetting
     setProvider(settings.provider);
   }, [settings.provider]);
 
-  const hasOpenAiKey = settings.openAiApiKey.length > 0;
-  const hasAnthropicKey = settings.anthropicApiKey.length > 0;
-  const hasGoogleKey = settings.googleApiKey.length > 0;
-  const isConfigured = provider === "openai" ? hasOpenAiKey : provider === "anthropic" ? hasAnthropicKey : hasGoogleKey;
-  const providerDisplayName = provider === "openai" ? "OpenAI" : provider === "anthropic" ? "Anthropic" : "Google Gemini";
+  useEffect(() => {
+    setSelectedModels(settings.models);
+  }, [settings.models]);
+
+  useEffect(() => {
+    if (readOnly) return;
+    let active = true;
+    setModels([]);
+    setModelsStatus("loading");
+    loadAiModels(provider).then((result) => {
+      if (!active) return;
+      setModelsStatus(result.status);
+      if (result.status === "success") setModels(result.models);
+    }).catch(() => {
+      if (active) setModelsStatus("error");
+    });
+    return () => { active = false; };
+  }, [provider, readOnly, refreshModels, settings.hasOpenAiKey, settings.hasAnthropicKey, settings.hasGoogleKey, settings.hasCustomKey, settings.customBaseUrl]);
+
+  const hasOpenAiKey = settings.hasOpenAiKey;
+  const hasAnthropicKey = settings.hasAnthropicKey;
+  const hasGoogleKey = settings.hasGoogleKey;
+  const isConfigured = provider === "openai" ? hasOpenAiKey : provider === "anthropic" ? hasAnthropicKey : provider === "gemini" ? hasGoogleKey : settings.hasCustomKey;
+  const providerDisplayName = provider === "openai" ? "OpenAI" : provider === "anthropic" ? "Anthropic" : provider === "gemini" ? "Google Gemini" : t("ai.customProvider");
 
   return (
     <section className="card stack settings-card-nointro">
@@ -102,9 +131,43 @@ export function AiSettingsCard({ settings, action, readOnly = false }: AiSetting
               { value: "openai", label: "OpenAI" },
               { value: "anthropic", label: "Anthropic" },
               { value: "gemini", label: "Google Gemini" },
+              { value: "custom", label: t("ai.customProvider") },
             ]}
           />
         </label>
+
+        <label className="field">
+          <span className="field-label">{t("ai.modelLabel")}</span>
+          <select
+            name="model"
+            className="field-control"
+            value={selectedModels[provider]}
+            onChange={(event) => setSelectedModels((current) => ({ ...current, [provider]: event.target.value }))}
+            aria-describedby="ai-model-status"
+          >
+            {!models.some((model) => model.value === selectedModels[provider]) ? (
+              <option value={selectedModels[provider]}>{selectedModels[provider] || t("ai.modelSelect")}</option>
+            ) : null}
+            {models.map((model) => <option key={model.value} value={model.value}>{model.label}</option>)}
+          </select>
+        </label>
+        {state.fieldErrors?.model?.[0] ? <span className="field-error">{state.fieldErrors.model[0]}</span> : null}
+        {!readOnly ? (
+          <div id="ai-model-status" className="muted" role="status">
+            {modelsStatus === "loading" ? t("ai.modelsLoading") : null}
+            {modelsStatus === "missing-key" ? t("ai.modelsMissingKey") : null}
+            {modelsStatus === "missing-url" ? t("ai.customUrlMissing") : null}
+            {modelsStatus === "error" ? t("ai.modelsError") : null}
+            {modelsStatus === "success" && models.length === 0 ? t("ai.modelsEmpty") : null}
+            {modelsStatus === "success" && models.length > 0 && !selectedModels[provider] ? t("ai.modelRequired") : null}
+            {modelsStatus === "success" && models.length > 0 && selectedModels[provider] && !models.some((model) => model.value === selectedModels[provider]) ? t("ai.modelUnavailable") : null}
+            {modelsStatus !== "loading" ? (
+              <button type="button" className="button button-secondary" onClick={() => setRefreshModels((value) => value + 1)}>
+                {t("ai.modelsRefresh")}
+              </button>
+            ) : null}
+          </div>
+        ) : <span id="ai-model-status" />}
 
         <div className="settings-grid">
           <article className="settings-overview-card stack-tight">
@@ -155,6 +218,26 @@ export function AiSettingsCard({ settings, action, readOnly = false }: AiSetting
                 <span className="field-label">{t("ai.deleteGoogle")}</span>
                 <span className="field-description">{t("ai.deleteGoogleHint")}</span>
               </span>
+            </label>
+          </article>
+
+          <article className="settings-overview-card stack-tight">
+            <span className="field-label">{t("ai.customProvider")}</span>
+            <label className="field">
+              <span className="field-label">{t("ai.customUrlLabel")}</span>
+              <span className="field-description" id="custom-ai-url-hint">{t("ai.customUrlHint")}</span>
+              <input type="url" name="customBaseUrl" className="field-control" defaultValue={settings.customBaseUrl} aria-describedby={state.fieldErrors?.customBaseUrl?.[0] ? "custom-ai-url-hint custom-ai-url-error" : "custom-ai-url-hint"} aria-invalid={Boolean(state.fieldErrors?.customBaseUrl?.[0])} />
+              {state.fieldErrors?.customBaseUrl?.[0] ? <span id="custom-ai-url-error" className="field-error">{state.fieldErrors.customBaseUrl[0]}</span> : null}
+            </label>
+            <p className="muted">{settings.hasCustomKey ? t("ai.customKeyStored") : t("ai.customKeyMissing")}</p>
+            <label className="field">
+              <span className="field-description">{t("ai.customKeyLabel")}</span>
+              <input type="password" name="customApiKey" className="field-control" autoComplete="off" />
+              {state.fieldErrors?.customApiKey?.[0] ? <span className="field-error">{state.fieldErrors.customApiKey[0]}</span> : null}
+            </label>
+            <label className="checkbox-field">
+              <input type="checkbox" name="clearCustomApiKey" className="checkbox-control" />
+              <span className="field-label">{t("ai.deleteCustomKey")}</span>
             </label>
           </article>
         </div>

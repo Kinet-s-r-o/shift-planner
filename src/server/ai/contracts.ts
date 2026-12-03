@@ -73,6 +73,6 @@ export type ScheduleDraftInput = {
 export type ScheduleDraftOutput = z.infer<typeof scheduleDraftOutputSchema>;
 
 export interface AiProvider {
-  name: "openai" | "anthropic" | "gemini";
+  name: "openai" | "anthropic" | "gemini" | "custom";
   generateScheduleDraft(input: ScheduleDraftInput): Promise<ScheduleDraftOutput>;
 }

@@ -16,7 +16,7 @@ const initialState: ActionState = {
 type ScheduleGenerateActionProps = {
   action: (state: ActionState, formData: FormData) => Promise<ActionState>;
   disabledReason?: string;
-  provider: "openai" | "anthropic" | "gemini";
+  provider: "openai" | "anthropic" | "gemini" | "custom";
   initialMonth?: string;
 };
 
@@ -94,7 +94,7 @@ export function ScheduleGenerateAction({ action, disabledReason, provider, initi
                 <p className="eyebrow">{t("schedGen.eyebrow")}</p>
                 <h2 id="schedule-generation-title">{t("schedGen.heading")}</h2>
                 <p className="muted">
-                  {t("schedGen.providerNote", { provider: provider === "openai" ? "OpenAI" : provider === "anthropic" ? "Anthropic" : "Google Gemini" })}
+                  {t("schedGen.providerNote", { provider: provider === "openai" ? "OpenAI" : provider === "anthropic" ? "Anthropic" : provider === "gemini" ? "Google Gemini" : t("ai.customProvider") })}
                 </p>
               </div>
               <button type="button" className="sheet-close" onClick={() => setIsOpen(false)} aria-label={t("schedGen.closeAria")}>

@@ -9,12 +9,19 @@ import { getAiSettings } from "@/server/config/ai-settings";
 export async function createAiProvider(): Promise<AiProvider> {
   const settings = await getAiSettings();
 
+  if (settings.provider === "custom") {
+    if (!settings.customBaseUrl || !settings.customApiKey || !settings.models.custom) {
+      throw new Error("Custom OpenAI-compatible URL, API key and model are required.");
+    }
+    return new OpenAiProvider(settings.customApiKey, settings.models.custom, settings.customBaseUrl);
+  }
+
   if (settings.provider === "anthropic") {
     if (!settings.anthropicApiKey) {
       throw new Error("ANTHROPIC_API_KEY is missing.");
     }
 
-    return new AnthropicProvider(settings.anthropicApiKey);
+    return new AnthropicProvider(settings.anthropicApiKey, settings.models.anthropic);
   }
 
   if (settings.provider === "gemini") {
@@ -22,12 +29,12 @@ export async function createAiProvider(): Promise<AiProvider> {
       throw new Error("GOOGLE_API_KEY is missing.");
     }
 
-    return new GeminiProvider(settings.googleApiKey);
+    return new GeminiProvider(settings.googleApiKey, settings.models.gemini);
   }
 
   if (!settings.openAiApiKey) {
     throw new Error("OPENAI_API_KEY is missing.");
   }
 
-  return new OpenAiProvider(settings.openAiApiKey);
+  return new OpenAiProvider(settings.openAiApiKey, settings.models.openai);
 }

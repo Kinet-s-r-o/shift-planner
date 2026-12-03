@@ -3,19 +3,17 @@ import { GoogleGenerativeAI } from "@google/generative-ai";
 import type { AiProvider, ScheduleDraftInput, ScheduleDraftOutput } from "@/server/ai/contracts";
 import { buildScheduleGenerationPrompt, getScheduleGenerationSystemPrompt, parseScheduleGenerationResponse } from "@/server/ai/schedule-generation";
 
-const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
-
 export class GeminiProvider implements AiProvider {
   readonly name = "gemini" as const;
   private readonly client: GoogleGenerativeAI;
 
-  constructor(apiKey: string) {
+  constructor(apiKey: string, private readonly model: string) {
     this.client = new GoogleGenerativeAI(apiKey);
   }
 
   async generateScheduleDraft(input: ScheduleDraftInput): Promise<ScheduleDraftOutput> {
     const model = this.client.getGenerativeModel({
-      model: DEFAULT_GEMINI_MODEL,
+      model: this.model,
       systemInstruction: getScheduleGenerationSystemPrompt(),
       generationConfig: {
         responseMimeType: "application/json",

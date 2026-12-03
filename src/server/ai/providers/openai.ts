@@ -3,20 +3,23 @@ import OpenAI from "openai";
 import type { AiProvider, ScheduleDraftInput, ScheduleDraftOutput } from "@/server/ai/contracts";
 import { buildScheduleGenerationPrompt, getScheduleGenerationSystemPrompt, parseScheduleGenerationResponse } from "@/server/ai/schedule-generation";
 
+export const customOpenAiFetch: typeof fetch = (input, init) => fetch(input, { ...init, redirect: "error" });
+
 export class OpenAiProvider implements AiProvider {
-  readonly name = "openai" as const;
+  readonly name: "openai" | "custom";
   private readonly client: OpenAI;
 
-  constructor(apiKey: string) {
-    this.client = new OpenAI({ apiKey });
+  constructor(apiKey: string, private readonly model: string, baseURL?: string) {
+    this.name = baseURL ? "custom" : "openai";
+    this.client = new OpenAI({ apiKey, ...(baseURL ? { baseURL, fetch: customOpenAiFetch } : {}) });
   }
 
   async generateScheduleDraft(input: ScheduleDraftInput): Promise<ScheduleDraftOutput> {
     const response = await this.client.chat.completions.create({
-      model: "gpt-4o-mini",
-      response_format: {
+      model: this.model,
+      ...(this.name === "openai" ? { response_format: {
         type: "json_object",
-      },
+      } as const } : {}),
       messages: [
         {
           role: "system",

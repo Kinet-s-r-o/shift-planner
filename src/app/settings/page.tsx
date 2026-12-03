@@ -69,7 +69,15 @@ export default async function SettingsPage() {
         <>
           <AiSettingsCard
             key={`${aiSettings.provider}-${aiSettings.openAiApiKey.length > 0 ? "openai" : "no-openai"}-${aiSettings.anthropicApiKey.length > 0 ? "anthropic" : "no-anthropic"}-${aiSettings.googleApiKey.length > 0 ? "gemini" : "no-gemini"}`}
-            settings={aiSettings}
+            settings={{
+              provider: aiSettings.provider,
+              models: aiSettings.models,
+              hasOpenAiKey: Boolean(aiSettings.openAiApiKey),
+              hasAnthropicKey: Boolean(aiSettings.anthropicApiKey),
+              hasGoogleKey: Boolean(aiSettings.googleApiKey),
+              hasCustomKey: Boolean(aiSettings.customApiKey),
+              customBaseUrl: aiSettings.customBaseUrl,
+            }}
             action={upsertAiSettingsAction}
             readOnly={!access.canEdit}
           />

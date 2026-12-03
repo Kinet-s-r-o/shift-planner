@@ -5,7 +5,7 @@
 - Prisma as the ORM and migration layer
 - Better Auth for authentication and session management
 - Worker process for reminders, holiday sync and AI jobs
-- OpenAI or Anthropic behind a local provider interface
+- OpenAI, Anthropic, Google Gemini, or a custom OpenAI-compatible API behind a local provider interface
 - MinIO for media and exported assets
 - Docker Compose for local and server deployment
 
@@ -18,6 +18,9 @@ The current scaffold includes:
 - PostgreSQL schema draft
 - permission catalog
 - AI provider abstraction
+- AI settings load available models using saved provider API keys and retain a selected model per provider. Save a new API key before loading its models.
+- For a custom OpenAI-compatible API, save its base URL (including the version path, such as `/v1`) and API key, then select and save a model. The endpoint must support `/models` and `/chat/completions`. HTTP endpoints send the key and schedule data without encryption.
+- After upgrading, run `npx prisma db push` to add the custom provider to the AI audit enum.
 - worker entrypoint
 - placeholder routes for all major modules
 

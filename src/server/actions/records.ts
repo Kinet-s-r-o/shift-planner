@@ -10,7 +10,7 @@ import { requirePermission } from "@/server/auth/access";
 import { getCurrentUser } from "@/server/auth/index";
 import { hashPassword } from "@/server/auth/password";
 import { ensurePermissionCatalog, permissionCatalog, type PermissionCode } from "@/server/auth/permissions";
-import { aiSettingsSchema, defaultAiSettings, getAiSettings } from "@/server/config/ai-settings";
+import { aiSettingsSchema, customAiUrlSchema, defaultAiSettings, getAiSettings } from "@/server/config/ai-settings";
 import { defaultNotificationSettings, getNotificationSettings, notificationSettingsSchema } from "@/server/config/notification-settings";
 import { httpsSettingsSchema, defaultHttpsSettings, getHttpsSettings } from "@/server/config/https-settings";
 import { AI_SETTINGS_KEY, BROWSER_NOTIFICATION_SETTINGS_KEY, NOTIFICATION_SETTINGS_KEY, HTTPS_SETTINGS_KEY, isManagedSettingKey } from "@/server/config/managed-settings";
@@ -451,13 +451,17 @@ const notificationTestFormSchema = z.object({
 });
 
 const aiSettingsFormSchema = z.object({
-  provider: z.enum(["openai", "anthropic", "gemini"]),
+  provider: z.enum(["openai", "anthropic", "gemini", "custom"]),
+  model: z.string().trim().max(200),
   openAiApiKey: z.string().trim().optional(),
   anthropicApiKey: z.string().trim().optional(),
   googleApiKey: z.string().trim().optional(),
+  customApiKey: z.string().trim().optional(),
+  customBaseUrl: z.string().trim().max(2048),
   clearOpenAiApiKey: z.boolean(),
   clearAnthropicApiKey: z.boolean(),
   clearGoogleApiKey: z.boolean(),
+  clearCustomApiKey: z.boolean(),
 });
 
 const scheduleSchema = z.object({
@@ -528,9 +532,10 @@ function formatDisplayDateValue(value: string, locale: string) {
   }).format(date);
 }
 
-function toAiProviderKind(provider: "openai" | "anthropic" | "gemini") {
+function toAiProviderKind(provider: "openai" | "anthropic" | "gemini" | "custom") {
   if (provider === "anthropic") return AiProviderKind.ANTHROPIC;
   if (provider === "gemini") return AiProviderKind.GEMINI;
+  if (provider === "custom") return AiProviderKind.CUSTOM_OPENAI;
   return AiProviderKind.OPENAI;
 }
 
@@ -2063,16 +2068,27 @@ export async function upsertAiSettingsAction(_: ActionState, formData: FormData)
   const d = await getDict();
   const parsed = aiSettingsFormSchema.safeParse({
     provider: parseOptionalString(formData.get("provider")) ?? "openai",
+    model: parseOptionalString(formData.get("model")) ?? "",
     openAiApiKey: parseOptionalString(formData.get("openAiApiKey")),
     anthropicApiKey: parseOptionalString(formData.get("anthropicApiKey")),
     googleApiKey: parseOptionalString(formData.get("googleApiKey")),
+    customApiKey: parseOptionalString(formData.get("customApiKey")),
+    customBaseUrl: parseOptionalString(formData.get("customBaseUrl")) ?? "",
     clearOpenAiApiKey: parseBoolean(formData, "clearOpenAiApiKey"),
     clearAnthropicApiKey: parseBoolean(formData, "clearAnthropicApiKey"),
     clearGoogleApiKey: parseBoolean(formData, "clearGoogleApiKey"),
+    clearCustomApiKey: parseBoolean(formData, "clearCustomApiKey"),
   });
 
   if (!parsed.success) {
     return errorState(tr(d, "action.reviewAiFields"), parseZodError(parsed));
+  }
+
+  if (!customAiUrlSchema.safeParse(parsed.data.customBaseUrl).success || (parsed.data.provider === "custom" && !parsed.data.customBaseUrl)) {
+    return errorState(tr(d, "action.reviewAiFields"), { customBaseUrl: [tr(d, "ai.customUrlInvalid")] });
+  }
+  if (parsed.data.provider !== "custom" && !parsed.data.model) {
+    return errorState(tr(d, "action.reviewAiFields"), { model: [tr(d, "ai.modelRequired")] });
   }
 
   try {
@@ -2080,12 +2096,18 @@ export async function upsertAiSettingsAction(_: ActionState, formData: FormData)
     const openAiApiKey = parsed.data.clearOpenAiApiKey ? "" : (parsed.data.openAiApiKey ?? currentSettings.openAiApiKey);
     const anthropicApiKey = parsed.data.clearAnthropicApiKey ? "" : (parsed.data.anthropicApiKey ?? currentSettings.anthropicApiKey);
     const googleApiKey = parsed.data.clearGoogleApiKey ? "" : (parsed.data.googleApiKey ?? currentSettings.googleApiKey);
+    const customApiKey = parsed.data.clearCustomApiKey ? "" : (parsed.data.customApiKey ?? currentSettings.customApiKey);
+    const models = { ...currentSettings.models, [parsed.data.provider]: parsed.data.model };
+    if (parsed.data.customBaseUrl !== currentSettings.customBaseUrl) models.custom = "";
 
     const nextSettings = aiSettingsSchema.parse({
       provider: parsed.data.provider,
       openAiApiKey,
       anthropicApiKey,
       googleApiKey,
+      customApiKey,
+      customBaseUrl: parsed.data.customBaseUrl,
+      models,
     });
 
     if (nextSettings.provider === "openai" && !nextSettings.openAiApiKey) {
@@ -2104,6 +2126,10 @@ export async function upsertAiSettingsAction(_: ActionState, formData: FormData)
       return errorState(tr(d, "action.geminiKeyRequired"), {
         googleApiKey: [tr(d, "action.geminiKeyHint")],
       });
+    }
+
+    if (nextSettings.provider === "custom" && !nextSettings.customApiKey) {
+      return errorState(tr(d, "action.reviewAiFields"), { customApiKey: [tr(d, "ai.customKeyRequired")] });
     }
 
     await db.appSetting.upsert({

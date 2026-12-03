@@ -6,11 +6,37 @@ import { env } from "@/server/config/env";
 import { AI_SETTINGS_KEY } from "@/server/config/managed-settings";
 import { db } from "@/server/db/client";
 
+const defaultModels = {
+  openai: "gpt-4o-mini",
+  anthropic: "claude-3-5-sonnet-latest",
+  gemini: "gemini-2.5-flash",
+  custom: "",
+};
+
+export const customAiUrlSchema = z.string().trim().max(2048).refine((value) => {
+  if (!value) return true;
+  try {
+    const url = new URL(value);
+    return (url.protocol === "https:" || url.protocol === "http:")
+      && !url.username && !url.password && !url.search && !url.hash;
+  } catch {
+    return false;
+  }
+});
+
 const aiSettingsSchema = z.object({
-  provider: z.enum(["openai", "anthropic", "gemini"]).default("openai"),
+  provider: z.enum(["openai", "anthropic", "gemini", "custom"]).default("openai"),
   openAiApiKey: z.string().default(""),
   anthropicApiKey: z.string().default(""),
   googleApiKey: z.string().default(""),
+  customApiKey: z.string().default(""),
+  customBaseUrl: customAiUrlSchema.default(""),
+  models: z.object({
+    openai: z.string().trim().min(1).max(200).default(defaultModels.openai),
+    anthropic: z.string().trim().min(1).max(200).default(defaultModels.anthropic),
+    gemini: z.string().trim().min(1).max(200).default(defaultModels.gemini),
+    custom: z.string().trim().max(200).default(defaultModels.custom),
+  }).default(defaultModels),
 });
 
 export type AiSettings = z.infer<typeof aiSettingsSchema>;
@@ -20,6 +46,9 @@ const defaultAiSettings: AiSettings = {
   openAiApiKey: env.OPENAI_API_KEY ?? "",
   anthropicApiKey: env.ANTHROPIC_API_KEY ?? "",
   googleApiKey: env.GOOGLE_API_KEY ?? "",
+  customApiKey: "",
+  customBaseUrl: "",
+  models: defaultModels,
 };
 
 export async function getAiSettings(): Promise<AiSettings> {
@@ -49,6 +78,9 @@ export async function getAiSettings(): Promise<AiSettings> {
     openAiApiKey: parsed.data.openAiApiKey.trim(),
     anthropicApiKey: parsed.data.anthropicApiKey.trim(),
     googleApiKey: parsed.data.googleApiKey.trim(),
+    customApiKey: parsed.data.customApiKey.trim(),
+    customBaseUrl: parsed.data.customBaseUrl,
+    models: parsed.data.models,
   };
 }
 

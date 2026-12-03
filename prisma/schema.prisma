@@ -30,6 +30,7 @@ enum AiProviderKind {
   OPENAI
   ANTHROPIC
   GEMINI
+  CUSTOM_OPENAI
 }
 
 enum AiRunStatus {

@@ -7,13 +7,13 @@ export class AnthropicProvider implements AiProvider {
   readonly name = "anthropic" as const;
   private readonly client: Anthropic;
 
-  constructor(apiKey: string) {
+  constructor(apiKey: string, private readonly model: string) {
     this.client = new Anthropic({ apiKey });
   }
 
   async generateScheduleDraft(input: ScheduleDraftInput): Promise<ScheduleDraftOutput> {
     const response = await this.client.messages.create({
-      model: "claude-3-5-sonnet-latest",
+      model: this.model,
       max_tokens: 8192,
       system: getScheduleGenerationSystemPrompt(),
       messages: [
