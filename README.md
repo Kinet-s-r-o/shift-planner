@@ -6,7 +6,6 @@
 - Better Auth for authentication and session management
 - Worker process for reminders, holiday sync and AI jobs
 - OpenAI, Anthropic, Google Gemini, or a custom OpenAI-compatible API behind a local provider interface
-- MinIO for media and exported assets
 - Docker Compose for local and server deployment
 
 ## Current state
@@ -35,6 +34,8 @@ The current scaffold includes:
 4. For local development without Docker, use Node.js 24.22.1 and npm 12.2.3, then run `npm install`, `npx prisma generate`, `npx prisma db push`, `npm run dev`, and `npm run worker`.
 
 npm 12 uses the version-pinned `allowScripts` policy in `package.json` for dependency install scripts. Review and update it with `npm approve-scripts` when upgrading those dependencies.
+
+On upgrades, old MinIO containers may remain as Compose orphans. Stop them after confirming they are no longer needed; existing volumes are not removed automatically.
 
 ## Migration approach from the legacy app
 

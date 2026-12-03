@@ -59,13 +59,6 @@ SMTP_PORT=
 SMTP_USER=
 SMTP_PASSWORD=
 
-# ── S3 / MinIO – úložisko súborov ───────────────────────
-S3_ENDPOINT=http://minio:9000
-S3_REGION=eu-central-1
-S3_BUCKET=pohotovosti
-S3_ACCESS_KEY=minioadmin
-S3_SECRET_KEY=minioadmin
-S3_FORCE_PATH_STYLE=true
 ```
 
 ### Generovanie `AUTH_SECRET`
@@ -75,7 +68,6 @@ openssl rand -base64 48
 ```
 
 > **Dôležité:** `DATABASE_URL` musí smerovať na hostname `postgres` (názov služby v Docker Compose).
-> `S3_ENDPOINT` musí smerovať na `http://minio:9000` (interná Docker sieť).
 
 ---
 
@@ -113,12 +105,10 @@ docker compose up --build -d
 Tento príkaz:
 
 1. **postgres** – spustí PostgreSQL 17 databázu
-2. **minio** – spustí MinIO S3-kompatibilné úložisko
-3. **init-db** – vytvorí databázové tabuľky (`prisma db push`) a synchronizuje oprávnenia
-4. **init-storage** – vytvorí S3 bucket
-5. **web** – spustí Next.js aplikáciu na porte 3000
-6. **worker** – spustí pozaďový worker (cron úlohy, notifikácie)
-7. **proxy** – spustí Caddy reverse proxy na portoch 80/443
+2. **init-db** – vytvorí databázové tabuľky (`prisma db push`) a synchronizuje oprávnenia
+3. **web** – spustí Next.js aplikáciu na porte 3000
+4. **worker** – spustí pozaďový worker (cron úlohy, notifikácie)
+5. **proxy** – spustí Caddy reverse proxy na portoch 80/443
 
 ### Sleduj priebeh buildu
 
@@ -132,7 +122,7 @@ docker compose logs -f
 docker compose ps
 ```
 
-Očakávaný výstup – služby `web`, `worker`, `postgres`, `minio`, `proxy` v stave `Up`:
+Expected services in the `Up` state: `web`, `worker`, `postgres`, `proxy`:
 
 ```
 NAME                          STATUS
@@ -140,7 +130,6 @@ pracovne-pohotovosti-proxy-1     Up
 pracovne-pohotovosti-web-1       Up
 pracovne-pohotovosti-worker-1    Up
 pracovne-pohotovosti-postgres-1  Up (healthy)
-pracovne-pohotovosti-minio-1     Up
 ```
 
 ### Over zdravie aplikácie
@@ -183,17 +172,6 @@ docker compose exec postgres pg_dump -U postgres pohotovosti > backup_$(date +%Y
 ```bash
 cat backup_20260318.sql | docker compose exec -T postgres psql -U postgres pohotovosti
 ```
-
-### MinIO dáta
-
-MinIO dáta sú v Docker volume `minio_data`. Zálohovať ich možno cez:
-
-```bash
-docker run --rm -v pracovne-pohotovosti_minio_data:/data -v $(pwd):/backup alpine \
-  tar czf /backup/minio_backup_$(date +%Y%m%d).tar.gz /data
-```
-
----
 
 ## Užitočné príkazy
 
