@@ -2,6 +2,14 @@
   "name": "pohotovosti-new",
   "version": "0.1.0",
   "private": true,
+  "allowScripts": {
+    "@prisma/client@6.19.2": true,
+    "@prisma/engines@6.19.2": true,
+    "esbuild@0.27.4": true,
+    "fsevents@2.3.3": true,
+    "prisma@6.19.2": true,
+    "sharp@0.34.5": true
+  },
   "scripts": {
     "predev": "node scripts/generate-app-version.mjs",
     "dev": "next dev -p 3000",

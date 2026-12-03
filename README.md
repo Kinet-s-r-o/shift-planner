@@ -32,7 +32,9 @@ The current scaffold includes:
 1. Copy `.env.example` to `.env` and set a real `AUTH_SECRET`.
 2. For a full local deployment, run `docker compose up -d --build`.
 3. Open `http://localhost` and verify `http://localhost/api/health`.
-4. For local development without Docker, run `npm install`, `npx prisma generate`, `npx prisma db push`, `npm run dev`, and `npm run worker`.
+4. For local development without Docker, use Node.js 24.22.1 and npm 12.2.3, then run `npm install`, `npx prisma generate`, `npx prisma db push`, `npm run dev`, and `npm run worker`.
+
+npm 12 uses the version-pinned `allowScripts` policy in `package.json` for dependency install scripts. Review and update it with `npm approve-scripts` when upgrading those dependencies.
 
 ## Migration approach from the legacy app
 
