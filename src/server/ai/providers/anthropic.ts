@@ -21,7 +21,7 @@ export class AnthropicProvider implements AiProvider {
   }
 
   async generateScheduleDraft(input: ScheduleDraftInput): Promise<ScheduleDraftOutput> {
-    const response = await this.client.messages.create({
+    const response = await this.client.messages.stream({
       model: this.model,
       max_tokens: this.maxTokens,
       ...(this.reasoningEffort === "default" ? {} : { output_config: { effort: this.reasoningEffort } }),
@@ -32,7 +32,7 @@ export class AnthropicProvider implements AiProvider {
           content: buildScheduleGenerationPrompt(input),
         },
       ],
-    }, this.reasoningEffort === "default" ? undefined : { headers: { "anthropic-version": "2026-10-21" } });
+    }, this.reasoningEffort === "default" ? undefined : { headers: { "anthropic-version": "2026-10-21" } }).finalMessage();
     if (response.stop_reason === "max_tokens") {
       console.error("[ai:anthropic] Schedule response reached the output token limit.", {
         model: this.model,

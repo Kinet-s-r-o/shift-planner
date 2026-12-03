@@ -6,6 +6,21 @@ import type { ScheduleDraftInput } from "../src/server/ai/contracts";
 const originalFetch = globalThis.fetch;
 after(() => { globalThis.fetch = originalFetch; });
 
+function anthropicStreamResponse(stopReason = "end_turn", complete = true) {
+  const events = [
+    { type: "message_start", message: { id: "msg-test", type: "message", role: "assistant", content: [], model: "claude-test", stop_reason: null, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } } },
+    { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
+    { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: '{"events":' } },
+    { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "[]}" } },
+    { type: "content_block_stop", index: 0 },
+    { type: "message_delta", delta: { stop_reason: stopReason, stop_sequence: null }, usage: { output_tokens: 10 } },
+    ...(complete ? [{ type: "message_stop" }] : []),
+  ];
+  return new Response(events.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(""), {
+    headers: { "content-type": "text/event-stream" },
+  });
+}
+
 test("lists provider models and follows Gemini pagination", async () => {
   const requests: string[] = [];
   globalThis.fetch = async (input) => {
@@ -65,11 +80,11 @@ test("validates and uses the configured Anthropic output token limit", async (co
   for (const value of [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, "8192"]) {
     assert.equal(aiSettingsSchema.safeParse({ anthropicMaxTokens: value }).success, false);
   }
-  assert.equal(aiSettingsSchema.parse({ anthropicMaxTokens: 16384 }).anthropicMaxTokens, 16384);
+  assert.equal(aiSettingsSchema.parse({ anthropicMaxTokens: 32768 }).anthropicMaxTokens, 32768);
 
   const originalFindUnique = db.appSetting.findUnique;
   Reflect.set(db.appSetting, "findUnique", async () => ({
-    value: { provider: "anthropic", anthropicApiKey: "test-key", anthropicMaxTokens: 16384 },
+    value: { provider: "anthropic", anthropicApiKey: "test-key", anthropicMaxTokens: 32768 },
   }));
   context.after(() => Reflect.set(db.appSetting, "findUnique", originalFindUnique));
 
@@ -77,14 +92,32 @@ test("validates and uses the configured Anthropic output token limit", async (co
   let request: Record<string, unknown> | undefined;
   Reflect.set(Reflect.get(provider, "client"), "fetch", async (_input: unknown, init: RequestInit) => {
     request = JSON.parse(String(init.body));
-    return Response.json({ stop_reason: "end_turn", content: [{ type: "text", text: '{"events":[]}' }] });
+    return anthropicStreamResponse();
   });
   await provider.generateScheduleDraft({
     startDate: "2025-01-01", endDate: "2025-01-01", fairnessLookbackDays: 0,
     calendarDays: [], users: [], shiftTypes: [], conditions: [], holidays: [],
     vacations: [], lockedEntries: [], historicalAssignments: [],
   });
-  assert.equal(request?.max_tokens, 16384);
+  assert.equal(request?.max_tokens, 32768);
+  assert.equal(request?.stream, true);
+});
+
+test("rejects interrupted and token-limited Anthropic streams", async (context) => {
+  const { AnthropicProvider, AnthropicScheduleResponseError } = await import("../src/server/ai/providers/anthropic");
+  context.mock.method(console, "error", () => {});
+  const provider = new AnthropicProvider("test-key", "claude-test", "default", 32768);
+  const input: ScheduleDraftInput = {
+    startDate: "2025-01-01", endDate: "2025-01-01", fairnessLookbackDays: 0,
+    calendarDays: [], users: [], shiftTypes: [], conditions: [], holidays: [],
+    vacations: [], lockedEntries: [], historicalAssignments: [],
+  };
+  let response = () => anthropicStreamResponse("end_turn", false);
+  Reflect.set(Reflect.get(provider, "client"), "fetch", async () => response());
+  await assert.rejects(provider.generateScheduleDraft(input), /stream ended without producing a Message/);
+  response = () => anthropicStreamResponse("max_tokens");
+  await assert.rejects(provider.generateScheduleDraft(input), (error) =>
+    error instanceof AnthropicScheduleResponseError && error.reason === "max_tokens");
 });
 
 test("loads and uses a custom OpenAI-compatible endpoint", async () => {
@@ -191,9 +224,9 @@ test("passes selected models to schedule generation for each provider", async ()
     return { choices: [{ message: { content: '{"events":[]}' } }] };
   } } } });
   const anthropic = new AnthropicProvider("test-key", "chosen-anthropic");
-  Reflect.set(anthropic, "client", { messages: { create: async (request: { model: string }) => {
+  Reflect.set(anthropic, "client", { messages: { stream: (request: { model: string }) => {
     selected.push(request.model);
-    return { content: [{ type: "text", text: '{"events":[]}' }] };
+    return { finalMessage: async () => ({ content: [{ type: "text", text: '{"events":[]}' }] }) };
   } } });
   const gemini = new GeminiProvider("test-key", "chosen-gemini");
   Reflect.set(gemini, "client", { getGenerativeModel: (request: { model: string }) => {
@@ -218,7 +251,7 @@ test("distinguishes empty and truncated Anthropic responses without logging thei
   let response: { stop_reason: string; content: Array<{ type: string; thinking?: string; text?: string }> } = {
     stop_reason: "end_turn", content: [{ type: "thinking", thinking: "private content" }],
   };
-  Reflect.set(provider, "client", { messages: { create: async () => response } });
+  Reflect.set(provider, "client", { messages: { stream: () => ({ finalMessage: async () => response }) } });
 
   await assert.rejects(provider.generateScheduleDraft(input), (error) =>
     error instanceof AnthropicScheduleResponseError && error.reason === "empty");
@@ -266,10 +299,10 @@ test("sends selected reasoning effort using each provider's API", async () => {
   const anthropic = new AnthropicProvider("test-key", "claude-test", "low");
   let anthropicBody: Record<string, unknown> | undefined;
   let anthropicVersion: string | undefined;
-  Reflect.set(anthropic, "client", { messages: { create: async (body: Record<string, unknown>, options: { headers: Record<string, string> }) => {
+  Reflect.set(anthropic, "client", { messages: { stream: (body: Record<string, unknown>, options: { headers: Record<string, string> }) => {
     anthropicBody = body;
     anthropicVersion = options.headers["anthropic-version"];
-    return { stop_reason: "end_turn", content: [{ type: "text", text: '{"events":[]}' }] };
+    return { finalMessage: async () => ({ stop_reason: "end_turn", content: [{ type: "text", text: '{"events":[]}' }] }) };
   } } });
   await anthropic.generateScheduleDraft(input);
   assert.deepEqual(anthropicBody?.output_config, { effort: "low" });
@@ -295,7 +328,7 @@ test("serializes reasoning parameters through provider SDKs", async () => {
     const body = JSON.parse(String(init?.body));
     requests.push({ url, body });
     if (url.includes("anthropic.com")) {
-      return Response.json({ stop_reason: "end_turn", content: [{ type: "text", text: '{"events":[]}' }] });
+      return anthropicStreamResponse();
     }
     if (url.includes("googleapis.com")) {
       return Response.json({ candidates: [{ content: { parts: [{ text: '{"events":[]}' }], role: "model" }, finishReason: "STOP" }] });
@@ -315,6 +348,7 @@ test("serializes reasoning parameters through provider SDKs", async () => {
   await anthropic.generateScheduleDraft(input);
   await new GeminiProvider("test-key", "gemini-3-pro-preview", "high").generateScheduleDraft(input);
   assert.equal(requests[0].body.reasoning_effort, "xhigh");
+  assert.equal(requests[1].body.stream, true);
   assert.deepEqual(requests[1].body.output_config, { effort: "low" });
   assert.deepEqual(requests[2].body.generationConfig, { responseMimeType: "application/json", thinkingConfig: { thinkingLevel: "HIGH" } });
 });
